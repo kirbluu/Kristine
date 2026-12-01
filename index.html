@@ -11,7 +11,7 @@
 /* Theme: deep space, after the nebula photo. Near-black ground, blue and violet light, a warm spark. */
 :root {
   --bg: #04060f;
-  --surface: rgba(10, 14, 36, 0.78);
+  --surface: rgba(8, 12, 32, 0.30);
   --fg: #eef0ff;
   --muted: #aeb6e0;
   --line: rgba(150, 160, 255, 0.22);
@@ -34,19 +34,21 @@ body {
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
-/* Backdrop: the nebula image, darkened toward the bottom so text stays readable. Fixed, behind content. */
-body::before {
+/* Backdrop: a live canvas (stars, Milky Way, galaxies, black hole) with a soft vignette on top so text stays readable. */
+#space { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; pointer-events: none; background: #02030a; }
+body::after {
   content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
   background:
-    linear-gradient(180deg, rgba(4, 6, 15, 0.25) 0%, rgba(4, 6, 15, 0.6) 60%, rgba(4, 6, 15, 0.92) 100%),
-    url("nebula.jpg") center top / cover no-repeat;
+    radial-gradient(ellipse at 50% 50%, rgba(2, 3, 10, 0) 55%, rgba(2, 3, 10, 0.3) 100%);
 }
 h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
 .wrap { max-width: 980px; margin: 0 auto; position: relative; z-index: 1; }
 input, select, button { font: inherit; color: inherit; }
 input, select {
-  width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg);
+  width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 6px; background: rgba(4, 6, 15, 0.55);
 }
+.auth, .panel, .top { text-shadow: 0 1px 6px rgba(2, 3, 10, 0.9); }
+.btn { text-shadow: none; }
 input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 label { display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-bottom: 4px; }
 .field { margin-bottom: 14px; }
@@ -66,7 +68,8 @@ label { display: block; font-size: 13px; font-weight: 500; color: var(--muted); 
 .note { font-size: 13px; color: var(--muted); }
 
 /* Login */
-.auth { max-width: 400px; margin: 7vh auto 0; background: var(--surface); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+.auth { max-width: 400px; margin: 7vh auto 0; background: var(--surface); backdrop-filter: blur(2px);
+  box-shadow: 0 0 40px -10px rgba(138, 164, 255, 0.35); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
 .auth h1 { font-size: 26px; margin-bottom: 4px; }
 .tabs { display: flex; gap: 4px; margin: 18px 0; border-bottom: 1px solid var(--line); }
 .tab { background: none; border: 0; padding: 8px 14px; cursor: pointer; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -78,8 +81,8 @@ label { display: block; font-size: 13px; font-weight: 500; color: var(--muted); 
 .top h1 { font-size: 24px; }
 .who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .grid { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; align-items: start; }
-@media (max-width: 720px) { .grid { grid-template-columns: minmax(0, 1fr); } }
-.panel { background: var(--surface); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+@media (max-width: 720px) { .grid { grid-template-columns: minmax(0, 1fr); } .auth { margin-top: 46vh; } }
+.panel { background: var(--surface); backdrop-filter: blur(2px); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
 .panel h2 { font-size: 17px; margin-bottom: 12px; }
 .pl-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 4px; }
 .pl-item { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; padding: 8px 10px; cursor: pointer; }
@@ -105,6 +108,7 @@ td.id { color: var(--muted); font-variant-numeric: tabular-nums; width: 48px; }
 
 </head>
 <body>
+<canvas id="space" aria-hidden="true"></canvas>
 <div class="wrap">
   <!-- Login / register -->
   <section id="auth-view" class="auth" hidden>
@@ -373,6 +377,307 @@ $("logout").onclick = showAuth;
     if (id) restored = loadDb().USER.find((u) => u.User_id === id);
   } catch (e) {}
   restored ? showApp(restored) : showAuth();
+})();
+</script>
+
+<script>
+/* ---------- Space background: flying stars, Milky Way, galaxies, nebula, rotating black hole ---------- */
+(function () {
+  const cv = document.getElementById("space");
+  const ctx = cv.getContext("2d");
+  if (!ctx) return;
+  const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const mk = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(2, Math.ceil(w)); c.height = Math.max(2, Math.ceil(h)); return c; };
+
+  let W = 0, H = 0, dpr = 1;
+  let stars = [], mwSprite = null, mwSize = 0, nebSprite = null, galaxySprites = [], galaxies = [], deep = [];
+  let bh = null, disk = [], shooters = [], nextShoot = 2;
+  let px = 0, py = 0, tx = 0, ty = 0;
+
+  /* Milky Way: a tilted band of glow, dust lanes and thousands of faint stars, rendered once. */
+  function buildMilkyWay() {
+    const S = Math.ceil(Math.hypot(W, H) * 1.1), k = 0.7;
+    mwSize = S; mwSprite = mk(S * k, S * k);
+    const g = mwSprite.getContext("2d");
+    g.scale(k, k); g.translate(S / 2, S / 2); g.rotate(-0.5);
+    const bw = Math.max(110, Math.min(W, H) * 0.30);
+    g.globalCompositeOperation = "lighter";
+    const band = g.createLinearGradient(0, -bw * 1.6, 0, bw * 1.6);
+    band.addColorStop(0, "rgba(90,100,220,0)");
+    band.addColorStop(0.3, "rgba(110,110,230,0.10)");
+    band.addColorStop(0.5, "rgba(200,170,240,0.20)");
+    band.addColorStop(0.7, "rgba(110,110,230,0.10)");
+    band.addColorStop(1, "rgba(90,100,220,0)");
+    g.fillStyle = band; g.fillRect(-S / 2, -bw * 1.6, S, bw * 3.2);
+    const core = g.createLinearGradient(0, -bw * 0.5, 0, bw * 0.5);
+    core.addColorStop(0, "rgba(255,220,180,0)"); core.addColorStop(0.5, "rgba(255,225,190,0.16)"); core.addColorStop(1, "rgba(255,220,180,0)");
+    g.fillStyle = core; g.fillRect(-S / 2, -bw * 0.5, S, bw);
+    for (let i = 0; i < 14; i++) {
+      const cx = rnd(-S * 0.35, S * 0.35), cy = rnd(-bw * 0.4, bw * 0.4), r = rnd(bw * 0.5, bw * 1.3);
+      const rg = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+      rg.addColorStop(0, i % 2 ? "rgba(255,200,160,0.10)" : "rgba(150,150,255,0.10)"); rg.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = rg; g.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 9000; i++) {
+      const off = (Math.random() + Math.random() + Math.random() - 1.5) * bw * 0.9;
+      const x = rnd(-S / 2, S / 2), a = Math.random() * 0.7 + 0.1;
+      g.fillStyle = "rgba(" + (210 + (Math.random() * 45) | 0) + "," + (210 + (Math.random() * 45) | 0) + ",255," + a + ")";
+      const s = Math.random() < 0.06 ? 1.8 : 1;
+      g.fillRect(x, off, s, s);
+    }
+    g.globalCompositeOperation = "source-over";
+    for (let i = 0; i < 26; i++) {
+      const cx = rnd(-S * 0.4, S * 0.4), cy = rnd(-bw * 0.3, bw * 0.3), rx = rnd(60, 220), ry = rnd(10, 36);
+      g.save(); g.translate(cx, cy); g.rotate(rnd(-0.3, 0.3)); g.scale(1, ry / rx);
+      const dg = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+      dg.addColorStop(0, "rgba(2,3,10,0.5)"); dg.addColorStop(1, "rgba(2,3,10,0)");
+      g.fillStyle = dg; g.fillRect(-rx, -rx, rx * 2, rx * 2); g.restore();
+    }
+  }
+
+  /* Nebula clouds: soft colored gas, additive blend. */
+  function buildNebula() {
+    const w = W * 1.4, h = H * 1.4, k = 0.5;
+    nebSprite = mk(w * k, h * k);
+    const g = nebSprite.getContext("2d");
+    g.scale(k, k); g.globalCompositeOperation = "lighter";
+    const cols = ["60,90,255", "150,70,255", "255,80,170", "40,190,255", "255,150,90", "90,60,220"];
+    for (let i = 0; i < 12; i++) {
+      const x = rnd(0, w), y = rnd(0, h), r = rnd(Math.min(W, H) * 0.35, Math.max(W, H) * 0.55);
+      const rg = g.createRadialGradient(x, y, 0, x, y, r);
+      rg.addColorStop(0, "rgba(" + cols[i % cols.length] + ",0.16)");
+      rg.addColorStop(0.5, "rgba(" + cols[i % cols.length] + ",0.05)");
+      rg.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  }
+
+  /* Spiral galaxy sprite: two log-spiral arms of particles around a glowing core. */
+  function spiralSprite(hue, arms) {
+    const s = 240, c = mk(s, s), g = c.getContext("2d");
+    g.translate(s / 2, s / 2); g.globalCompositeOperation = "lighter";
+    const halo = g.createRadialGradient(0, 0, 0, 0, 0, s / 2);
+    halo.addColorStop(0, "hsla(" + (hue + 30) + ",90%,80%,0.55)");
+    halo.addColorStop(0.18, "hsla(" + hue + ",80%,60%,0.22)");
+    halo.addColorStop(1, "hsla(" + hue + ",80%,50%,0)");
+    g.fillStyle = halo; g.fillRect(-s / 2, -s / 2, s, s);
+    for (let i = 0; i < 2600; i++) {
+      const t = Math.pow(Math.random(), 0.7), r = t * s * 0.46;
+      const a = ((i % arms) / arms) * Math.PI * 2 + r * 0.048 + (Math.random() - 0.5) * (0.25 + t * 0.7);
+      const l = 55 + Math.random() * 40, h = hue + (1 - t) * 35 + rnd(-10, 10);
+      g.fillStyle = "hsla(" + h + ",85%," + l + "%," + (0.25 + Math.random() * 0.6) + ")";
+      const z = Math.random() < 0.05 ? 2 : 1;
+      g.fillRect(Math.cos(a) * r, Math.sin(a) * r, z, z);
+    }
+    return c;
+  }
+
+  let streams = [], arcs = [];
+  function spawnStream(s, anywhere) {
+    const far = Math.hypot(W, H) * 0.95;
+    const up = Math.random() < 0.8;
+    s.ang = up ? -Math.PI / 2 + rnd(-1.35, 1.35) : rnd(0, Math.PI * 2);
+    s.d = anywhere ? rnd(bh.r * 1.8, far) : far * rnd(0.85, 1);
+    s.k = rnd(0.6, 1.5);
+    s.al = rnd(0.35, 1);
+    s.sz = rnd(1, 2.6);
+    s.c = Math.random() < 0.7 ? "255,246,230" : (Math.random() < 0.5 ? "255,205,140" : "200,220,255");
+    s.far = far;
+    return s;
+  }
+
+  function buildBlackHole() {
+    const wide = W > 720, m = Math.min(W, H);
+    const r = wide ? m * 0.19 : W * 0.2;
+    bh = { x: W * (wide ? 0.72 : 0.5), y: H * (wide ? 0.45 : 0.30), r: r, tilt: 0.2, sinT: 0.2 };
+    disk = [];
+    const n = wide ? 1500 : 800;
+    for (let i = 0; i < n; i++) {
+      const u = Math.pow(Math.random(), 1.35), rr = r * (1.3 + 4.4 * u), heat = 1 - u;
+      const R = 255, G = Math.round(150 + heat * 100), B = Math.round(60 + heat * heat * 170);
+      disk.push({
+        a: Math.random() * Math.PI * 2, rr: rr, w: 1.1 * Math.pow(r / rr, 1.5),
+        tr: (0.08 + Math.random() * 0.22) * (0.5 + heat), s: (0.7 + Math.random() * 1.3) * Math.max(0.8, r / 90),
+        col: R + "," + G + "," + Math.min(255, B), al: 0.25 + Math.random() * 0.75, rl: r * (1.03 + (1 - heat) * 0.9 + Math.random() * 0.08)
+      });
+    }
+    streams = [];
+    const ns = wide ? 340 : 200;
+    for (let i = 0; i < ns; i++) streams.push(spawnStream({}, true));
+    arcs = [];
+    for (let i = 0; i < 56; i++) arcs.push({ rad: r * rnd(1.6, 3.8), a: rnd(0, 6.283), len: rnd(0.4, 1.7), w: rnd(0.15, 0.5) * (Math.random() < 0.5 ? 1 : -1) / Math.pow(rnd(1, 2.5), 1.2), al: rnd(0.08, 0.3), lw: rnd(0.6, 1.8) });
+  }
+
+  function build() {
+    stars = [];
+    const n = Math.min(650, Math.round(W * H / 3200));
+    const pal = ["255,255,255", "190,210,255", "255,235,210", "210,190,255", "170,220,255"];
+    for (let i = 0; i < n; i++) stars.push({ x: rnd(-1, 1), y: rnd(-1, 1), z: rnd(0.03, 1), c: pal[(Math.random() * pal.length) | 0], tw: rnd(0, 6.28), ts: rnd(1, 3) });
+    buildMilkyWay(); buildNebula(); buildBlackHole();
+    galaxySprites = [spiralSprite(215, 2), spiralSprite(300, 2), spiralSprite(30, 3)];
+    const m = Math.min(W, H);
+    galaxies = [
+      { sp: 0, x: 0.14, y: 0.74, s: m * 0.42, tilt: -0.5, sq: 0.42, spin: 0.035 },
+      { sp: 1, x: 0.40, y: 0.10, s: m * 0.30, tilt: 0.7, sq: 0.55, spin: -0.03 },
+      { sp: 2, x: 0.90, y: 0.80, s: m * 0.36, tilt: 0.2, sq: 0.36, spin: 0.04 }
+    ];
+    deep = [];
+    for (let i = 0; i < 9; i++) deep.push({ sp: i % 3, x: rnd(0.03, 0.97), y: rnd(0.03, 0.97), s: rnd(14, 34), tilt: rnd(0, 3.14), sq: rnd(0.3, 0.7), a: rnd(0.35, 0.8) });
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    build();
+  }
+
+  function drawGalaxy(sp, x, y, s, tilt, sq, rot, alpha) {
+    ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(tilt); ctx.scale(1, sq); ctx.rotate(rot);
+    ctx.drawImage(galaxySprites[sp], -s / 2, -s / 2, s, s); ctx.restore();
+  }
+
+  function drawBlackHole(t, dt) {
+    const x0 = bh.x + px * 0.5, y0 = bh.y + py * 0.5, r = bh.r, sinT = bh.sinT;
+    const pulse = 1 + 0.05 * Math.sin(t * 0.9);
+    ctx.save(); ctx.translate(x0, y0);
+    ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+
+    // wide warm glow
+    const glow = ctx.createRadialGradient(0, 0, r * 0.8, 0, 0, r * 6.5 * pulse);
+    glow.addColorStop(0, "rgba(255,200,130,0.34)"); glow.addColorStop(0.25, "rgba(255,150,70,0.12)"); glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow; ctx.fillRect(-r * 7, -r * 7, r * 14, r * 14);
+
+    // stars and dust pulled in: streaks racing toward the hole
+    for (const s of streams) {
+      s.d -= dt * (50 + 1100 * Math.pow(r * 3 / s.d, 1.5)) * s.k;
+      if (s.d < r * 1.25) { spawnStream(s, false); continue; }
+      const ca = Math.cos(s.ang), sa = Math.sin(s.ang);
+      const spd = 50 + 1100 * Math.pow(r * 3 / s.d, 1.5);
+      const len = Math.min(s.d * 0.6, 3 + spd * 0.07 * s.k);
+      const fade = Math.min(1, (s.d - r * 1.25) / (r * 0.9)) * Math.min(1, (s.far - s.d) / (s.far * 0.15) + 0.2);
+      ctx.globalAlpha = s.al * fade;
+      const hx = ca * s.d, hy = sa * s.d;
+      if (s.d > s.far * 0.55) {
+        ctx.fillStyle = "rgb(" + s.c + ")"; ctx.fillRect(hx, hy, s.sz * 1.4, s.sz * 1.4);
+      }
+      ctx.strokeStyle = "rgb(" + s.c + ")"; ctx.lineWidth = s.sz * 0.7;
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + ca * len, hy + sa * len); ctx.stroke();
+    }
+
+    // faint swirling rings of light around the hole
+    ctx.strokeStyle = "rgb(255,196,130)";
+    for (const a of arcs) {
+      a.a += a.w * dt;
+      ctx.globalAlpha = a.al; ctx.lineWidth = a.lw;
+      ctx.beginPath(); ctx.arc(0, 0, a.rad, a.a, a.a + a.len); ctx.stroke();
+    }
+
+    // accretion disk (tilted)
+    ctx.rotate(bh.tilt);
+    for (const p of disk) p.a += p.w * dt;
+    // back half: flat part and its light bent over the top of the hole
+    for (const p of disk) {
+      const c = Math.cos(p.a), sn = Math.sin(p.a);
+      if (sn >= 0) continue;
+      const dop = 0.55 + 0.45 * c, a2 = p.a - p.tr;
+      ctx.strokeStyle = "rgb(" + p.col + ")"; ctx.lineWidth = p.s;
+      ctx.globalAlpha = p.al * dop * 0.7;
+      ctx.beginPath(); ctx.moveTo(c * p.rr, sn * p.rr * sinT); ctx.lineTo(Math.cos(a2) * p.rr, Math.sin(a2) * p.rr * sinT); ctx.stroke();
+      ctx.globalAlpha = Math.min(1, p.al * dop * 1.0);
+      ctx.beginPath(); ctx.moveTo(c * p.rl, sn * p.rl); ctx.lineTo(Math.cos(a2) * p.rl, Math.sin(a2) * p.rl); ctx.stroke();
+    }
+    // the hole itself and its photon ring
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+    ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.2832); ctx.fill();
+    ctx.strokeStyle = "rgba(255,244,225,0.95)"; ctx.lineWidth = Math.max(1.6, r * 0.028);
+    ctx.shadowColor = "rgba(255,190,110,0.95)"; ctx.shadowBlur = r * 0.3;
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.012, 0, 6.2832); ctx.stroke();
+    ctx.shadowBlur = 0;
+    // front half: the bright band crossing in front, and a faint lower echo
+    ctx.globalCompositeOperation = "lighter";
+    for (const p of disk) {
+      const c = Math.cos(p.a), sn = Math.sin(p.a);
+      if (sn < 0) continue;
+      const dop = 0.55 + 0.45 * c, a2 = p.a - p.tr;
+      ctx.strokeStyle = "rgb(" + p.col + ")"; ctx.lineWidth = p.s * 1.1;
+      ctx.globalAlpha = Math.min(1, p.al * dop * 1.15);
+      ctx.beginPath(); ctx.moveTo(c * p.rr, sn * p.rr * sinT); ctx.lineTo(Math.cos(a2) * p.rr, Math.sin(a2) * p.rr * sinT); ctx.stroke();
+      ctx.globalAlpha = p.al * dop * 0.22; ctx.lineWidth = p.s * 0.8;
+      ctx.beginPath(); ctx.moveTo(c * p.rl * 1.1, sn * p.rl * 0.95); ctx.lineTo(Math.cos(a2) * p.rl * 1.1, Math.sin(a2) * p.rl * 0.95); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  let last = performance.now(), T = 0;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000) * (reduce ? 0 : 1); last = now; T += dt;
+    px += (tx - px) * 0.04; py += (ty - py) * 0.04;
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+    ctx.fillStyle = "#02030a"; ctx.fillRect(0, 0, W, H);
+
+    // nebula drifts and breathes
+    ctx.globalAlpha = 0.6;
+    const nw = W * 1.4, nh = H * 1.4, bre = 1 + Math.sin(T * 0.08) * 0.03;
+    ctx.save(); ctx.translate(W / 2 + Math.sin(T * 0.05) * 30 + px * 0.3, H / 2 + Math.cos(T * 0.04) * 20 + py * 0.3); ctx.scale(bre, bre);
+    ctx.drawImage(nebSprite, -nw / 2, -nh / 2, nw, nh); ctx.restore();
+
+    // Milky Way slowly rotates
+    ctx.save(); ctx.translate(W / 2 + px * 0.5, H / 2 + py * 0.5); ctx.rotate(T * 0.006);
+    ctx.globalAlpha = 0.95; ctx.drawImage(mwSprite, -mwSize / 2, -mwSize / 2, mwSize, mwSize); ctx.restore();
+    ctx.globalAlpha = 1;
+
+    // distant galaxies (deep field) and big spirals
+    ctx.globalCompositeOperation = "lighter";
+    for (const d of deep) drawGalaxy(d.sp, d.x * W + px * 0.2, d.y * H + py * 0.2, d.s, d.tilt, d.sq, T * 0.02, d.a);
+    for (const g of galaxies) drawGalaxy(g.sp, g.x * W + px * 0.6, g.y * H + py * 0.6, g.s, g.tilt, g.sq, T * g.spin, 0.6);
+
+    // stars rush past, as if flying through space
+    const f = Math.max(W, H) * 0.55, cx = W / 2 + px, cy = H / 2 + py, sp = reduce ? 0 : 0.012;
+    for (const s of stars) {
+      const zPrev = s.z; s.z -= sp * dt * 60 * 0.016 * 3.2;
+      if (s.z < 0.03) { s.x = rnd(-1, 1); s.y = rnd(-1, 1); s.z = 1; continue; }
+      const sx = cx + (s.x / s.z) * f * 0.35, sy = cy + (s.y / s.z) * f * 0.35;
+      if (sx < -10 || sx > W + 10 || sy < -10 || sy > H + 10) { s.x = rnd(-1, 1); s.y = rnd(-1, 1); s.z = 1; continue; }
+      const near = 1 - s.z, size = 0.4 + near * 2.1;
+      const tw = 0.7 + 0.3 * Math.sin(T * s.ts + s.tw);
+      ctx.globalAlpha = Math.min(1, near * 1.6 + 0.15) * tw;
+      ctx.fillStyle = "rgb(" + s.c + ")";
+      if (near > 0.55) {
+        const px2 = cx + (s.x / zPrev) * f * 0.35, py2 = cy + (s.y / zPrev) * f * 0.35;
+        ctx.strokeStyle = "rgb(" + s.c + ")"; ctx.lineWidth = size * 0.8;
+        ctx.beginPath(); ctx.moveTo(px2, py2); ctx.lineTo(sx, sy); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(sx, sy, size * 0.6, 0, 6.2832); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // shooting stars
+    nextShoot -= dt;
+    if (nextShoot <= 0 && !reduce) {
+      const a = rnd(0.25, 0.6), v = rnd(700, 1100);
+      shooters.push({ x: rnd(0, W), y: rnd(0, H * 0.5), vx: Math.cos(a) * v * (Math.random() < 0.5 ? 1 : -1), vy: Math.sin(a) * v, life: 0, max: rnd(0.6, 1.1) });
+      nextShoot = rnd(2.5, 6);
+    }
+    for (let i = shooters.length - 1; i >= 0; i--) {
+      const s = shooters[i]; s.life += dt; s.x += s.vx * dt; s.y += s.vy * dt;
+      const k = 1 - s.life / s.max; if (k <= 0) { shooters.splice(i, 1); continue; }
+      const g = ctx.createLinearGradient(s.x, s.y, s.x - s.vx * 0.14, s.y - s.vy * 0.14);
+      g.addColorStop(0, "rgba(255,255,255," + k + ")"); g.addColorStop(1, "rgba(150,170,255,0)");
+      ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - s.vx * 0.14, s.y - s.vy * 0.14); ctx.stroke();
+    }
+
+    drawBlackHole(T, dt);
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+    if (!reduce) requestAnimationFrame(frame);
+  }
+
+  window.addEventListener("pointermove", (e) => { tx = (e.clientX / W - 0.5) * -26; ty = (e.clientY / H - 0.5) * -26; }, { passive: true });
+  let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { resize(); if (reduce) requestAnimationFrame(frame); }, 150); });
+  resize();
+  requestAnimationFrame(frame);
 })();
 </script>
 
