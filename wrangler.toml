@@ -1,0 +1,8 @@
+name = "Kristine"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "musiclibrary"
+database_id = "d4d2045c-d4c6-45fd-ad42-cb5c9540a1ea"
